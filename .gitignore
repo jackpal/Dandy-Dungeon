@@ -1,0 +1,12 @@
+*.dll
+*.exe
+*.ncb
+*.pdb
+*.suo
+*.user
+bin
+obj
+Thumbs.db
+.DS_Store
+.agents/
+

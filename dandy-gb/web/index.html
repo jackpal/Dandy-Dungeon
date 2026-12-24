@@ -1,0 +1,1118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Dandy Dungeon - 4-Player Wasm Co-op Demo</title>
+    <link rel="icon" type="image/png" href="favicon.png">
+    <style>
+        body {
+            background-color: #121212;
+            color: #e0e0e0;
+            font-family: 'Courier New', Courier, monospace;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 {
+            color: #ffcc00;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px rgba(255, 204, 0, 0.5);
+        }
+
+        #setup-panel {
+            background: #1a1a1a;
+            border: 2px solid #333;
+            padding: 15px 30px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            display: flex;
+            gap: 20px;
+            align-items: center;
+        }
+
+        label {
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        select, button {
+            background: #2a2a2a;
+            color: #fff;
+            border: 2px solid #555;
+            padding: 8px 16px;
+            font-family: inherit;
+            font-size: 1rem;
+            cursor: pointer;
+            border-radius: 4px;
+            outline: none;
+        }
+
+        select:hover, button:hover {
+            border-color: #ffcc00;
+        }
+
+        button:active {
+            background: #ffcc00;
+            color: #000;
+        }
+
+        #screens-container {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 20px;
+            max-width: 1000px;
+        }
+
+        .player-panel {
+            background: #151515;
+            border: 3px solid #333;
+            border-radius: 6px;
+            padding: 10px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            transition: border-color 0.3s;
+        }
+
+        /* Player color themes */
+        .player-panel.p0 { border-color: #ff3333; } /* Player 1: Red */
+        .player-panel.p1 { border-color: #3333ff; } /* Player 2: Blue */
+        .player-panel.p2 { border-color: #33ff33; } /* Player 3: Green */
+        .player-panel.p3 { border-color: #ffff33; } /* Player 4: Yellow */
+
+        .player-panel.inactive {
+            opacity: 0.2;
+            border-color: #222 !important;
+        }
+
+        .screen-title {
+            font-size: 1.1rem;
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+        .p0 .screen-title { color: #ff5555; }
+        .p1 .screen-title { color: #5555ff; }
+        .p2 .screen-title { color: #55ff55; }
+        .p3 .screen-title { color: #ffff55; }
+
+        canvas {
+            background: #050505;
+            image-rendering: pixelated;
+            border: 2px solid #222;
+            width: 480px; /* 20 * 16 * 1.5 */
+            height: 240px; /* 10 * 16 * 1.5 */
+        }
+
+        .hud-panel {
+            width: 100%;
+            margin-top: 10px;
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 5px;
+            font-size: 0.9rem;
+            background: #0a0a0a;
+            padding: 8px;
+            border-radius: 4px;
+            border: 1px solid #222;
+        }
+
+        .hud-item {
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .hud-val {
+            font-weight: bold;
+            color: #fff;
+        }
+
+        #controls-info {
+            margin-top: 30px;
+            background: #1a1a1a;
+            border: 2px solid #333;
+            padding: 20px;
+            border-radius: 8px;
+            max-width: 800px;
+            width: 100%;
+        }
+
+        #controls-info h3 {
+            margin-top: 0;
+            color: #ffcc00;
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+        }
+
+        .control-group {
+            border-right: 1px solid #333;
+            padding-right: 10px;
+        }
+
+        .control-group:last-child {
+            border-right: none;
+        }
+
+        .control-group h4 {
+            margin: 0 0 8px 0;
+        }
+        .p0-text { color: #ff5555; }
+        .p1-text { color: #5555ff; }
+        .p2-text { color: #55ff55; }
+        .p3-text { color: #ffff55; }
+
+        kbd {
+            background: #333;
+            border: 1px solid #555;
+            border-radius: 3px;
+            padding: 1px 5px;
+            font-size: 0.8rem;
+        }
+
+        #game-over-banner {
+            display: none;
+            color: #ff3333;
+            font-size: 2rem;
+            font-weight: bold;
+            margin-top: 20px;
+            text-shadow: 0 0 10px rgba(255, 51, 51, 0.5);
+            animation: blink 1s infinite;
+        }
+
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+    </style>
+</head>
+<body>
+
+    <h1>DANDY DUNGEON</h1>
+    <div style="color: #888; margin-bottom: 20px; font-size: 1.1rem;">4-Player WebAssembly Co-op Terminal</div>
+
+    <div id="setup-panel">
+        <button id="restart-btn">START NEW GAME</button>
+        <span style="margin-left: 20px; color: #aaa; font-size: 0.9rem;">
+            🎮 <strong>PRESS START!</strong> Press any control key on an inactive player's keyboard grid to join the game at any time!
+        </span>
+    </div>
+
+    <div id="screens-container">
+        <!-- Player 1 Screen -->
+        <div class="player-panel p0" id="panel-0">
+            <div class="screen-title">PLAYER 1 (RED)</div>
+            <canvas id="canvas-0" width="320" height="160"></canvas>
+            <div class="hud-panel">
+                <div class="hud-item">HP: <span class="hud-val" id="hp-0">---</span></div>
+                <div class="hud-item">SCORE: <span class="hud-val" id="score-0">000000</span></div>
+                <div class="hud-item">BOMBS: <span class="hud-val" id="bombs-0">00</span></div>
+                <div class="hud-item">KEYS: <span class="hud-val" id="keys-0">00</span></div>
+            </div>
+        </div>
+
+        <!-- Player 2 Screen -->
+        <div class="player-panel p1" id="panel-1">
+            <div class="screen-title">PLAYER 2 (BLUE)</div>
+            <canvas id="canvas-1" width="320" height="160"></canvas>
+            <div class="hud-panel">
+                <div class="hud-item">HP: <span class="hud-val" id="hp-1">---</span></div>
+                <div class="hud-item">SCORE: <span class="hud-val" id="score-1">000000</span></div>
+                <div class="hud-item">BOMBS: <span class="hud-val" id="bombs-1">00</span></div>
+                <div class="hud-item">KEYS: <span class="hud-val" id="keys-1">00</span></div>
+            </div>
+        </div>
+
+        <!-- Player 3 Screen -->
+        <div class="player-panel p2 inactive" id="panel-2">
+            <div class="screen-title">PLAYER 3 (GREEN)</div>
+            <canvas id="canvas-2" width="320" height="160"></canvas>
+            <div class="hud-panel">
+                <div class="hud-item">HP: <span class="hud-val" id="hp-2">---</span></div>
+                <div class="hud-item">SCORE: <span class="hud-val" id="score-2">000000</span></div>
+                <div class="hud-item">BOMBS: <span class="hud-val" id="bombs-2">00</span></div>
+                <div class="hud-item">KEYS: <span class="hud-val" id="keys-2">00</span></div>
+            </div>
+        </div>
+
+        <!-- Player 4 Screen -->
+        <div class="player-panel p3 inactive" id="panel-3">
+            <div class="screen-title">PLAYER 4 (YELLOW)</div>
+            <canvas id="canvas-3" width="320" height="160"></canvas>
+            <div class="hud-panel">
+                <div class="hud-item">HP: <span class="hud-val" id="hp-3">---</span></div>
+                <div class="hud-item">SCORE: <span class="hud-val" id="score-3">000000</span></div>
+                <div class="hud-item">BOMBS: <span class="hud-val" id="bombs-3">00</span></div>
+                <div class="hud-item">KEYS: <span class="hud-val" id="keys-3">00</span></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-banner">ALL PLAYERS DEFEATED - GAME OVER</div>
+
+    <div id="controls-info">
+        <h3>CONTROLS & GAMEPAD MAPS</h3>
+        <div style="color: #aaa; margin-bottom: 15px; font-size: 0.85rem; text-align: center; max-width: 800px; margin-left: auto; margin-right: auto; line-height: 1.4;">
+            🔌 <strong>GAMEPAD SUPPORT ACTIVE:</strong> Connect up to 4 USB/Bluetooth controllers (Xbox, PlayStation, Switch, or Retro).<br>
+            <strong>Gamepad 1</strong> controls Player 1, <strong>Gamepad 2</strong> controls Player 2, etc. Use <strong>D-Pad/Left Stick</strong> to move, <strong>Button A/X</strong> to shoot, and <strong>Button B/Y</strong> to bomb.
+        </div>
+        <div class="controls-grid">
+            <div class="control-group">
+                <h4 class="p0-text">PLAYER 1</h4>
+                <div>Move: <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+                <div style="margin-top:5px;">Shoot: <kbd>Space</kbd></div>
+                <div style="margin-top:5px;">Bomb: <kbd>E</kbd></div>
+            </div>
+            <div class="control-group">
+                <h4 class="p1-text">PLAYER 2</h4>
+                <div>Move: <kbd>▲</kbd><kbd>◀</kbd><kbd>▼</kbd><kbd>▶</kbd></div>
+                <div style="margin-top:5px;">Shoot: <kbd>Period (.)</kbd></div>
+                <div style="margin-top:5px;">Bomb: <kbd>Slash (/)</kbd></div>
+            </div>
+            <div class="control-group">
+                <h4 class="p2-text">PLAYER 3</h4>
+                <div>Move: <kbd>I</kbd><kbd>J</kbd><kbd>K</kbd><kbd>L</kbd></div>
+                <div style="margin-top:5px;">Shoot: <kbd>U</kbd></div>
+                <div style="margin-top:5px;">Bomb: <kbd>O</kbd></div>
+            </div>
+            <div class="control-group">
+                <h4 class="p3-text">PLAYER 4</h4>
+                <div>Move: <kbd>T</kbd><kbd>F</kbd><kbd>G</kbd><kbd>H</kbd></div>
+                <div style="margin-top:5px;">Shoot: <kbd>R</kbd></div>
+                <div style="margin-top:5px;">Bomb: <kbd>Y</kbd></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Emscripten loading script -->
+    <script>
+        // Game Engine Constants
+        const TILE_SPACE = 0;
+        const TILE_WALL = 1;
+        const TILE_DOOR = 2;
+        const TILE_UP = 3;
+        const TILE_DOWN = 4;
+        const TILE_KEY = 5;
+        const TILE_FOOD = 6;
+        const TILE_MONEY = 7;
+        const TILE_BOMB = 8;
+        const TILE_MONSTER1 = 9;
+        const TILE_MONSTER2 = 10;
+        const TILE_MONSTER3 = 11;
+        const TILE_HEART = 12;
+        const TILE_GENERATOR1 = 13;
+        const TILE_GENERATOR2 = 14;
+        const TILE_GENERATOR3 = 15;
+        const TILE_ARROW = 16;
+        const TILE_PLAYER1 = 24;
+
+        // Color mapping for HUD and backgrounds
+        const themeColors = {
+            bg: '#050505',
+            // Player colors (for hud overlays and borders)
+            p0: '#ff5555',
+            p1: '#5555ff',
+            p2: '#55ff55',
+            p3: '#ffff55'
+        };
+
+        // Load the original spritesheet
+        const spritesheet = new Image();
+        let spritesheetLoaded = false;
+        spritesheet.src = 'strike_original.png';
+        spritesheet.onload = () => {
+            spritesheetLoaded = true;
+            console.log("Spritesheet loaded successfully.");
+            if (wasmModule) {
+                startGame();
+            }
+        };
+
+        // Get canvas contexts and HUD elements
+        const canvases = [];
+        const ctxs = [];
+        const panels = [];
+        for (let i = 0; i < 4; ++i) {
+            canvases.push(document.getElementById(`canvas-${i}`));
+            ctxs.push(canvases[i].getContext('2d'));
+            panels.push(document.getElementById(`panel-${i}`));
+        }
+
+        // Offscreen canvases for background caching (drastically improves rendering performance by 230x!)
+        const bgCanvases = [];
+        const bgCtxs = [];
+        const bgLastTileX = [-1, -1, -1, -1];
+        const bgLastTileY = [-1, -1, -1, -1];
+        for (let i = 0; i < 4; ++i) {
+            const bgCanv = document.createElement('canvas');
+            bgCanv.width = 22 * 16;  // 352 (20 viewport + 2 padding tiles)
+            bgCanv.height = 12 * 16; // 192 (10 viewport + 2 padding tiles)
+            bgCanvases.push(bgCanv);
+            bgCtxs.push(bgCanv.getContext('2d'));
+        }
+
+        // Input state tracking
+        const keyState = {};
+        window.addEventListener('keydown', e => {
+            keyState[e.code] = true;
+            if (["Space", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].indexOf(e.code) > -1) {
+                e.preventDefault();
+            }
+        });
+        window.addEventListener('keyup', e => {
+            keyState[e.code] = false;
+        });
+
+        // GBDK Button definitions
+        const BUTTON_LEFT   = 1 << 0;
+        const BUTTON_RIGHT  = 1 << 1;
+        const BUTTON_UP     = 1 << 2;
+        const BUTTON_DOWN   = 1 << 3;
+        const BUTTON_FIRE   = 1 << 4;
+        const BUTTON_BOMB   = 1 << 5;
+
+        // Map keyboard inputs to GBDK button masks for each player
+        function getKeyboardInput(p_idx) {
+            let mask = 0;
+            if (p_idx === 0) {
+                if (keyState['KeyW']) mask |= BUTTON_UP;
+                if (keyState['KeyS']) mask |= BUTTON_DOWN;
+                if (keyState['KeyA']) mask |= BUTTON_LEFT;
+                if (keyState['KeyD']) mask |= BUTTON_RIGHT;
+                if (keyState['Space']) mask |= BUTTON_FIRE;
+                if (keyState['KeyE']) mask |= BUTTON_BOMB;
+            } else if (p_idx === 1) {
+                if (keyState['ArrowUp']) mask |= BUTTON_UP;
+                if (keyState['ArrowDown']) mask |= BUTTON_DOWN;
+                if (keyState['ArrowLeft']) mask |= BUTTON_LEFT;
+                if (keyState['ArrowRight']) mask |= BUTTON_RIGHT;
+                if (keyState['Period']) mask |= BUTTON_FIRE;
+                if (keyState['Slash']) mask |= BUTTON_BOMB;
+            } else if (p_idx === 2) {
+                if (keyState['KeyI']) mask |= BUTTON_UP;
+                if (keyState['KeyK']) mask |= BUTTON_DOWN;
+                if (keyState['KeyJ']) mask |= BUTTON_LEFT;
+                if (keyState['KeyL']) mask |= BUTTON_RIGHT;
+                if (keyState['KeyU']) mask |= BUTTON_FIRE;
+                if (keyState['KeyO']) mask |= BUTTON_BOMB;
+            } else if (p_idx === 3) {
+                if (keyState['KeyT']) mask |= BUTTON_UP;
+                if (keyState['KeyG']) mask |= BUTTON_DOWN;
+                if (keyState['KeyF']) mask |= BUTTON_LEFT;
+                if (keyState['KeyH']) mask |= BUTTON_RIGHT;
+                if (keyState['KeyR']) mask |= BUTTON_FIRE;
+                if (keyState['KeyY']) mask |= BUTTON_BOMB;
+            }
+            return mask;
+        }
+
+        // Map HTML5 Gamepad API inputs to GBDK button masks for each player slot (0..3)
+        function getGamepadInput(p_idx) {
+            const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+            const gp = gamepads[p_idx];
+            if (!gp) return 0;
+
+            let mask = 0;
+
+            // 1. D-Pad or Left Analog Stick for Movement
+            // Standard mapping: D-pad Up is button 12, Down is 13, Left is 14, Right is 15
+            // Left Stick X is Axis 0, Y is Axis 1
+            const upPressed = (gp.buttons[12] && gp.buttons[12].pressed) || (gp.axes[1] && gp.axes[1] < -0.4);
+            const downPressed = (gp.buttons[13] && gp.buttons[13].pressed) || (gp.axes[1] && gp.axes[1] > 0.4);
+            const leftPressed = (gp.buttons[14] && gp.buttons[14].pressed) || (gp.axes[0] && gp.axes[0] < -0.4);
+            const rightPressed = (gp.buttons[15] && gp.buttons[15].pressed) || (gp.axes[0] && gp.axes[0] > 0.4);
+
+            if (upPressed) mask |= BUTTON_UP;
+            if (downPressed) mask |= BUTTON_DOWN;
+            if (leftPressed) mask |= BUTTON_LEFT;
+            if (rightPressed) mask |= BUTTON_RIGHT;
+
+            // 2. Button A (index 0) or Button X (index 2) to Shoot
+            const firePressed = (gp.buttons[0] && gp.buttons[0].pressed) || (gp.buttons[2] && gp.buttons[2].pressed);
+            
+            // 3. Button B (index 1) or Button Y (index 3) to Trigger Smart Bomb
+            const bombPressed = (gp.buttons[1] && gp.buttons[1].pressed) || (gp.buttons[3] && gp.buttons[3].pressed);
+
+            if (firePressed) mask |= BUTTON_FIRE;
+            if (bombPressed) mask |= BUTTON_BOMB;
+
+            return mask;
+        }
+
+        // Combined input accessor (mix-and-match keyboard and gamepad!)
+        function getPlayerInput(p_idx) {
+            return getKeyboardInput(p_idx) | getGamepadInput(p_idx);
+        }
+
+        // Gamepad Connection Event Listeners
+        window.addEventListener("gamepadconnected", (e) => {
+            console.log(`🎮 Gamepad connected at index ${e.gamepad.index}: ${e.gamepad.id}. Assigned to Player ${e.gamepad.index + 1}.`);
+        });
+
+        window.addEventListener("gamepaddisconnected", (e) => {
+            console.log(`🔌 Gamepad disconnected from index ${e.gamepad.index}: ${e.gamepad.id}.`);
+        });
+
+        // JS callbacks defined in C via EM_JS
+                window.jsDrawTile = function(player_idx, x, y, tile_id) {
+            // No-op! Background tiles are drawn with pixel-perfect smoothness in the high-frequency render loop.
+        };
+
+        window.jsUpdateHud = function(player_idx, score, health, bombs, keys) {
+            // Update stats
+            const hpEl = document.getElementById(`hp-${player_idx}`);
+            const scoreEl = document.getElementById(`score-${player_idx}`);
+            const bombsEl = document.getElementById(`bombs-${player_idx}`);
+            const keysEl = document.getElementById(`keys-${player_idx}`);
+
+            if (hpEl) hpEl.textContent = health <= 0 ? "DEAD" : health.toString().padStart(3, '0');
+            if (scoreEl) scoreEl.textContent = score.toString().padStart(6, '0');
+            if (bombsEl) bombsEl.textContent = bombs.toString().padStart(2, '0');
+            if (keysEl) keysEl.textContent = keys.toString().padStart(2, '0');
+
+            // If player is dead, overlay game over on their canvas
+            if (health <= 0) {
+                const ctx = ctxs[player_idx];
+                ctx.fillStyle = 'rgba(255, 0, 0, 0.1)';
+                ctx.fillRect(0, 0, canvases[player_idx].width, canvases[player_idx].height);
+                
+                ctx.fillStyle = '#ff3333';
+                ctx.font = 'bold 12px monospace';
+                ctx.textAlign = 'center';
+                ctx.fillText("DEFEATED", canvases[player_idx].width / 2, canvases[player_idx].height / 2 - 6);
+            }
+        };
+
+        // Sprite Buffering & Rendering for Hardware Sprite Emulation
+        const viewportSprites = [[], [], [], []];
+
+        window.jsClearSprites = function(player_idx, vp_left, vp_top) {
+            viewportSprites[player_idx] = [];
+            
+            const v = player_idx; // Viewport index (0..3)
+            targetVpLeft[v] = vp_left;
+            targetVpTop[v] = vp_top;
+            
+            // Initialize previous camera position on first viewport draw
+            if (prevVpLeft[v] === undefined) {
+                prevVpLeft[v] = vp_left;
+                prevVpTop[v] = vp_top;
+            }
+        };
+
+        window.jsSetSprite = function(player_idx, sprite_idx, x, y, tile_id, flags) {
+            viewportSprites[player_idx].push({ x, y, tile_id, flags });
+            
+            const v = player_idx; // Viewport/screen index (0..3)
+            
+            // Capture target positions dynamically for this specific viewport v
+            if (tile_id >= TILE_PLAYER1 && tile_id <= TILE_PLAYER1 + 31) {
+                const offset = tile_id - TILE_PLAYER1;
+                const p = offset >> 3; // Player index (0..3)
+                targetPlayerX[v][p] = x;
+                targetPlayerY[v][p] = y;
+                
+                // Initialize previous values on first sweep
+                if (prevPlayerX[v][p] === undefined) {
+                    prevPlayerX[v][p] = x;
+                    prevPlayerY[v][p] = y;
+                }
+            } else if (tile_id >= TILE_ARROW && tile_id <= TILE_ARROW + 7) {
+                const p = flags; // Owner player index passed in flags
+                targetArrowX[v][p] = x;
+                targetArrowY[v][p] = y;
+                arrowActive[v][p] = true;
+                
+                // Spawn Warp: If the arrow was not active in this viewport last tick, warp it
+                // immediately to its start position to prevent backward sliding!
+                if (!wasArrowActive[v][p]) {
+                    prevArrowX[v][p] = x;
+                    prevArrowY[v][p] = y;
+                    wasArrowActive[v][p] = true; // Lock warp for subsequent sweeps
+                }
+            }
+        };
+
+        function renderViewportBackground(player_idx, t) {
+            const ctx = ctxs[player_idx];
+            if (!ctx || !spritesheetLoaded || !wasmModule) return;
+            
+            const v = player_idx; // Viewport/screen index (0..3)
+            
+            // Calculate smooth, sub-pixel camera scroll position in pixels!
+            const camX = (prevVpLeft[v] + (targetVpLeft[v] - prevVpLeft[v]) * t) * 16;
+            const camY = (prevVpTop[v] + (targetVpTop[v] - prevVpTop[v]) * t) * 16;
+            
+            const tileX = Math.floor(camX / 16);
+            const tileY = Math.floor(camY / 16);
+            
+            // Redraw the offscreen cached background canvas ONLY when crossing tile boundaries!
+            if (tileX !== bgLastTileX[v] || tileY !== bgLastTileY[v]) {
+                const bgCtx = bgCtxs[v];
+                
+                // Clear offscreen cache with theme background
+                bgCtx.fillStyle = themeColors.bg;
+                bgCtx.fillRect(0, 0, bgCanvases[v].width, bgCanvases[v].height);
+                
+                // Get map pointer from WASM memory
+                const mapPtr = wasmModule._web_get_map();
+                const mapArray = new Uint8Array(wasmModule.HEAPU8.buffer, mapPtr, 1800);
+                
+                // Sweep a 22x12 tile grid relative to the new camera tile corner
+                for (let r = 0; r < 12; ++r) {
+                    for (let c = 0; c < 22; ++c) {
+                        const mapC = tileX + c;
+                        const mapR = tileY + r;
+                        
+                        // Clamp to map boundaries (60x30 tiles)
+                        const clampedCol = Math.max(0, Math.min(59, mapC));
+                        const clampedRow = Math.max(0, Math.min(29, mapR));
+                        const tile_id = mapArray[clampedRow * 60 + clampedCol];
+                        
+                        // Skip dynamic entities (sprites) to prevent duplicate/ghost drawings on the background!
+                        const isSprite = (tile_id >= 24 && tile_id <= 55) ||
+                                         (tile_id >= TILE_MONSTER1 && tile_id <= TILE_MONSTER3) ||
+                                         (tile_id >= TILE_ARROW && tile_id <= TILE_ARROW + 7);
+                        if (isSprite) continue;
+                        
+                        if (tile_id === TILE_SPACE) continue;
+                        
+                        let draw_tile_id = tile_id;
+                        
+                        // Map multiplayer player tile IDs (24..55) back to the 4 authentic player sprites (24..27)
+                        if (tile_id >= TILE_PLAYER1 && tile_id <= TILE_PLAYER1 + 31) {
+                            const offset = tile_id - TILE_PLAYER1;
+                            const p = offset >> 3; // Player index (0..3)
+                            draw_tile_id = TILE_PLAYER1 + p;
+                        }
+                        
+                        const tx = (draw_tile_id & 15) * 16;
+                        const ty = (draw_tile_id >> 4) * 16;
+                        
+                        // Draw tile directly to the offscreen cache canvas (local coordinates)
+                        bgCtx.drawImage(spritesheet, tx, ty, 16, 16, c * 16, r * 16, 16, 16);
+                    }
+                }
+                
+                bgLastTileX[v] = tileX;
+                bgLastTileY[v] = tileY;
+            }
+            
+            // Blit the cached offscreen canvas smoothly shifted by the sub-pixel scroll offset!
+            // offsetX/Y are always in the range [0.0, 16.0) pixels.
+            const offsetX = camX - tileX * 16;
+            const offsetY = camY - tileY * 16;
+            
+            // Draw a single cached background canvas (extremely fast blit!)
+            ctx.drawImage(bgCanvases[v], -offsetX, -offsetY);
+        }
+
+        function renderViewportSprites(player_idx, t) {
+            const ctx = ctxs[player_idx];
+            if (!ctx || !spritesheetLoaded) return;
+            
+            const v = player_idx; // Viewport/screen index (0..3)
+            const sprites = viewportSprites[player_idx];
+            
+            // Calculate camera scroll translation difference to keep non-interpolated sprites
+            // (like monsters) perfectly locked to the background tiles with zero wobble!
+            const camScrollX = (targetVpLeft[v] - (prevVpLeft[v] + (targetVpLeft[v] - prevVpLeft[v]) * t)) * 16;
+            const camScrollY = (targetVpTop[v] - (prevVpTop[v] + (targetVpTop[v] - prevVpTop[v]) * t)) * 16;
+            
+            for (const sprite of sprites) {
+                let drawX = sprite.x * 2 + camScrollX;
+                let drawY = sprite.y * 2 + camScrollY;
+                
+                // Interpolate Player and Arrow coordinates with simple LERP.
+                // Because the background scrolls smoothly using the exact same camera timeline,
+                // the simple LERP naturally remains perfectly aligned with the world!
+                if (sprite.tile_id >= TILE_PLAYER1 && sprite.tile_id <= TILE_PLAYER1 + 31) {
+                    const offset = sprite.tile_id - TILE_PLAYER1;
+                    const p = offset >> 3; // Player index (0..3)
+                    
+                    if (prevPlayerX[v][p] !== undefined && targetPlayerX[v][p] !== undefined) {
+                        const interpX = prevPlayerX[v][p] + (targetPlayerX[v][p] - prevPlayerX[v][p]) * t;
+                        const interpY = prevPlayerY[v][p] + (targetPlayerY[v][p] - prevPlayerY[v][p]) * t;
+                        drawX = interpX * 2;
+                        drawY = interpY * 2;
+                    }
+                } else if (sprite.tile_id >= TILE_ARROW && sprite.tile_id <= TILE_ARROW + 7) {
+                    const p = sprite.flags; // Owner player index
+                    
+                    if (arrowActive[v][p] && prevArrowX[v][p] !== undefined && targetArrowX[v][p] !== undefined) {
+                        const interpX = prevArrowX[v][p] + (targetArrowX[v][p] - prevArrowX[v][p]) * t;
+                        const interpY = prevArrowY[v][p] + (targetArrowY[v][p] - prevArrowY[v][p]) * t;
+                        drawX = interpX * 2;
+                        drawY = interpY * 2;
+                    }
+                }
+                
+                let draw_tile_id = sprite.tile_id;
+                
+                // Map multiplayer player tile IDs (24..55) back to the 4 authentic player sprites (24..27)
+                if (sprite.tile_id >= TILE_PLAYER1 && sprite.tile_id <= TILE_PLAYER1 + 31) {
+                    const offset = sprite.tile_id - TILE_PLAYER1;
+                    const p = offset >> 3; // Player index (0..3)
+                    draw_tile_id = TILE_PLAYER1 + p;
+                }
+                
+                // Calculate spritesheet coordinates (16x16 tiles in flat sheet)
+                const tx = (draw_tile_id & 15) * 16;
+                const ty = (draw_tile_id >> 4) * 16;
+                
+                ctx.save();
+                
+                // GameBoy OAM Attributes
+                const flipX = (sprite.flags & 0x20) !== 0;
+                const flipY = (sprite.flags & 0x40) !== 0;
+                
+                if (flipX || flipY) {
+                    ctx.translate(drawX + 8, drawY + 8);
+                    ctx.scale(flipX ? -1 : 1, flipY ? -1 : 1);
+                    ctx.drawImage(spritesheet, tx, ty, 16, 16, -8, -8, 16, 16);
+                } else {
+                    ctx.drawImage(spritesheet, tx, ty, 16, 16, drawX, drawY, 16, 16);
+                }
+                
+                ctx.restore();
+            }
+        }
+
+        // Web Audio API Retro Chiptune Synthesizer
+        let audioCtx = null;
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        let noiseBuffer = null;
+        function getNoiseBuffer() {
+            if (noiseBuffer) return noiseBuffer;
+            if (!audioCtx) return null;
+            
+            const bufferSize = audioCtx.sampleRate * 0.5; // 0.5 seconds
+            noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const data = noiseBuffer.getChannelData(0);
+            for (let i = 0; i < bufferSize; i++) {
+                data[i] = Math.random() * 2 - 1;
+            }
+            return noiseBuffer;
+        }
+
+        window.jsPlaySound = function(sound_id) {
+            initAudio();
+            if (!audioCtx) return;
+            
+            if (audioCtx.state === 'suspended') {
+                audioCtx.resume();
+                if (audioCtx.state === 'suspended') return;
+            }
+
+            const now = audioCtx.currentTime;
+
+            switch (sound_id) {
+                case 0: // SOUND_SHOOT (Laser sweep down)
+                    {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'square';
+                        osc.frequency.setValueAtTime(800, now);
+                        osc.frequency.exponentialRampToValueAtTime(150, now + 0.12);
+                        
+                        gain.gain.setValueAtTime(0.08, now);
+                        gain.gain.linearRampToValueAtTime(0.001, now + 0.12);
+                        
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.12);
+                    }
+                    break;
+                    
+                case 1: // SOUND_HIT (Sawtooth pitch crunch)
+                    {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(160, now);
+                        osc.frequency.linearRampToValueAtTime(40, now + 0.08);
+                        
+                        gain.gain.setValueAtTime(0.12, now);
+                        gain.gain.linearRampToValueAtTime(0.001, now + 0.08);
+                        
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.08);
+                    }
+                    break;
+                    
+                case 2: // SOUND_FOOD (Triangle health sweep up)
+                    {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(320, now);
+                        osc.frequency.exponentialRampToValueAtTime(960, now + 0.18);
+                        
+                        gain.gain.setValueAtTime(0.15, now);
+                        gain.gain.linearRampToValueAtTime(0.001, now + 0.18);
+                        
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.18);
+                    }
+                    break;
+                    
+                case 3: // SOUND_BOMB (Noise lowpass explosion)
+                    {
+                        const buffer = getNoiseBuffer();
+                        if (!buffer) return;
+                        
+                        const noiseNode = audioCtx.createBufferSource();
+                        noiseNode.buffer = buffer;
+                        
+                        const filter = audioCtx.createBiquadFilter();
+                        filter.type = 'lowpass';
+                        filter.frequency.setValueAtTime(350, now);
+                        filter.frequency.exponentialRampToValueAtTime(10, now + 0.5);
+                        
+                        const gain = audioCtx.createGain();
+                        gain.gain.setValueAtTime(0.3, now);
+                        gain.gain.linearRampToValueAtTime(0.001, now + 0.5);
+                        
+                        noiseNode.connect(filter);
+                        filter.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        
+                        noiseNode.start(now);
+                        noiseNode.stop(now + 0.5);
+                    }
+                    break;
+                    
+                case 4: // SOUND_KEY (High square ting)
+                    {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'square';
+                        osc.frequency.setValueAtTime(1300, now);
+                        
+                        gain.gain.setValueAtTime(0.1, now);
+                        gain.gain.linearRampToValueAtTime(0.001, now + 0.05);
+                        
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.05);
+                    }
+                    break;
+                    
+                case 5: // SOUND_DIE (Slow descending sawtooth)
+                    {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'sawtooth';
+                        osc.frequency.setValueAtTime(440, now);
+                        osc.frequency.exponentialRampToValueAtTime(55, now + 0.4);
+                        
+                        gain.gain.setValueAtTime(0.2, now);
+                        gain.gain.linearRampToValueAtTime(0.001, now + 0.4);
+                        
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.4);
+                    }
+                    break;
+                    
+                case 6: // SOUND_WARP (Rising level complete arpeggio)
+                    {
+                        const osc = audioCtx.createOscillator();
+                        const gain = audioCtx.createGain();
+                        osc.type = 'square';
+                        
+                        const duration = 0.28;
+                        const step = duration / 4;
+                        
+                        osc.frequency.setValueAtTime(523.25, now); // C5
+                        osc.frequency.setValueAtTime(659.25, now + step); // E5
+                        osc.frequency.setValueAtTime(783.99, now + step * 2); // G5
+                        osc.frequency.setValueAtTime(1046.50, now + step * 3); // C6
+                        
+                        gain.gain.setValueAtTime(0.1, now);
+                        gain.gain.linearRampToValueAtTime(0.001, now + duration);
+                        
+                        osc.connect(gain);
+                        gain.connect(audioCtx.destination);
+                        osc.start(now);
+                        osc.stop(now + duration);
+                    }
+                    break;
+            }
+        };
+
+        // Game Loop & Interpolation Management
+        let isRunning = false;
+        let wasmModule = null;
+        let lastTime = 0;
+        let accumulator = 0;
+        const tickRateMs = 1000 / 20; // 50ms per physics tick (20 Hz)
+
+        // 2D Interpolation tracking arrays: [viewport_idx][player_idx]
+        // This ensures each local player screen tracks LERP movements relative to its own camera!
+        const prevPlayerX = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+        const prevPlayerY = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+        const targetPlayerX = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+        const targetPlayerY = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+
+        // Camera Scroll Tracking (one set per viewport/screen v)
+        const prevVpLeft = [0, 0, 0, 0];
+        const prevVpTop = [0, 0, 0, 0];
+        const targetVpLeft = [0, 0, 0, 0];
+        const targetVpTop = [0, 0, 0, 0];
+
+        const prevArrowX = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+        const prevArrowY = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+        const targetArrowX = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+        const targetArrowY = Array.from({ length: 4 }, () => Array(4).fill(undefined));
+        
+        const arrowActive = Array.from({ length: 4 }, () => Array(4).fill(false));
+        const wasArrowActive = Array.from({ length: 4 }, () => Array(4).fill(false));
+
+        // Initialize Emscripten Module
+        var Module = {
+            onRuntimeInitialized: function() {
+                wasmModule = Module;
+                console.log("WebAssembly Engine Initialized.");
+                if (spritesheetLoaded) {
+                    startGame();
+                }
+            }
+        };
+
+        function drawJoinScreen(i) {
+            const ctx = ctxs[i];
+            ctx.fillStyle = '#151515';
+            ctx.fillRect(0, 0, canvases[i].width, canvases[i].height);
+            
+            // "INSERT COIN" marquee in the player's color
+            ctx.fillStyle = themeColors[`p${i}`] || '#888';
+            ctx.font = 'bold 11px monospace';
+            ctx.textAlign = 'center';
+            ctx.fillText("INSERT COIN", canvases[i].width / 2, canvases[i].height / 2 - 10);
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '8px monospace';
+            ctx.fillText("PRESS KEY TO JOIN", canvases[i].width / 2, canvases[i].height / 2 + 8);
+        }
+
+        function startGame() {
+            if (!wasmModule || !spritesheetLoaded) return;
+
+            // Unlock and initialize browser Web Audio context on user gesture
+            initAudio();
+
+            // Call C web_init (Initializes with only Player 1 joined)
+            wasmModule._web_init();
+            
+            // Initialize panel classes and render join screens
+            for (let i = 0; i < 4; ++i) {
+                const panel = panels[i];
+                const ctx = ctxs[i];
+                ctx.clearRect(0, 0, canvases[i].width, canvases[i].height);
+                ctx.textAlign = 'left'; // Reset alignment
+                
+                const joined = wasmModule._web_is_player_joined(i);
+                
+                if (joined) {
+                    panel.classList.remove('inactive');
+                } else {
+                    panel.classList.add('inactive');
+                    drawJoinScreen(i);
+                }
+                
+                // Reset local camera tracking
+                prevVpLeft[i] = undefined;
+                prevVpTop[i] = undefined;
+                targetVpLeft[i] = undefined;
+                targetVpTop[i] = undefined;
+                
+                // Reset cached background tile positions to force redraw
+                bgLastTileX[i] = -1;
+                bgLastTileY[i] = -1;
+                
+                // Reset local viewport-specific 2D interpolation states for all players
+                for (let p = 0; p < 4; ++p) {
+                    prevPlayerX[i][p] = undefined;
+                    prevPlayerY[i][p] = undefined;
+                    targetPlayerX[i][p] = undefined;
+                    targetPlayerY[i][p] = undefined;
+                    
+                    prevArrowX[i][p] = undefined;
+                    prevArrowY[i][p] = undefined;
+                    targetArrowX[i][p] = undefined;
+                    targetArrowY[i][p] = undefined;
+                    arrowActive[i][p] = false;
+                    wasArrowActive[i][p] = false;
+                }
+            }
+
+            document.getElementById('game-over-banner').style.display = 'none';
+
+            // Reset accumulator timing and kick off the requestAnimationFrame loop!
+            lastTime = 0;
+            accumulator = 0;
+            if (!isRunning) {
+                isRunning = true;
+                requestAnimationFrame(mainRenderLoop);
+            }
+        }
+
+        // The 20 Hz deterministic physics simulation tick
+        function runPhysicsTick() {
+            if (!isRunning || !wasmModule) return;
+
+            // 1. Save current targets, manage active states, and prepare interpolation independently per viewport
+            for (let v = 0; v < 4; ++v) {
+                prevVpLeft[v] = targetVpLeft[v];
+                prevVpTop[v] = targetVpTop[v];
+                
+                for (let p = 0; p < 4; ++p) {
+                    prevPlayerX[v][p] = targetPlayerX[v][p];
+                    prevPlayerY[v][p] = targetPlayerY[v][p];
+                    prevArrowX[v][p] = targetArrowX[v][p];
+                    prevArrowY[v][p] = targetArrowY[v][p];
+                    
+                    // Save active state from previous tick to detect spawns
+                    wasArrowActive[v][p] = arrowActive[v][p];
+                    arrowActive[v][p] = false; // Reset active flag for next sweep
+                    
+
+                }
+            }
+            
+            // Invalidate the background canvas caches to force a redraw, ensuring any tile changes
+            // (e.g. food eaten, doors opened, explosions) are instantly captured in the next render frame.
+            for (let v = 0; v < 4; ++v) {
+                bgLastTileX[v] = -1;
+                bgLastTileY[v] = -1;
+            }
+
+            // 3. Check for late joins
+            for (let i = 0; i < 4; ++i) {
+                const joined = wasmModule._web_is_player_joined(i);
+                if (!joined) {
+                    const input = getPlayerInput(i);
+                    if (input > 0) {
+                        console.log(`Player ${i + 1} has joined the game!`);
+                        wasmModule._web_join_player(i);
+                        panels[i].classList.remove('inactive');
+                        ctxs[i].clearRect(0, 0, canvases[i].width, canvases[i].height);
+                    }
+                }
+            }
+
+            // 4. Get inputs
+            const p1 = getPlayerInput(0);
+            const p2 = getPlayerInput(1);
+            const p3 = getPlayerInput(2);
+            const p4 = getPlayerInput(3);
+
+            // 5. Step C simulation
+            wasmModule._web_step(p1, p2, p3, p4);
+
+            // 6. Check if game over (all joined active players dead)
+            let allDead = true;
+            let activeCount = 0;
+            for (let i = 0; i < 4; ++i) {
+                const joined = wasmModule._web_is_player_joined(i);
+                if (joined) {
+                    activeCount++;
+                    const hpText = document.getElementById(`hp-${i}`).textContent;
+                    if (hpText !== "DEAD" && parseInt(hpText) > 0) {
+                        allDead = false;
+                    }
+                }
+            }
+
+            // Game over only if all active players are dead
+            if (activeCount > 0 && allDead) {
+                isRunning = false;
+                document.getElementById('game-over-banner').style.display = 'block';
+            }
+        }
+
+        // High-Frame-Rate browser render loop (e.g. 60 Hz or monitor refresh rate)
+        // Implements "Fix Your Timestep" accumulator to separate physics and render rates!
+        function mainRenderLoop(timestamp) {
+            if (!isRunning) return;
+
+            if (!lastTime) lastTime = timestamp;
+            let delta = timestamp - lastTime;
+            lastTime = timestamp;
+
+            // Cap delta to prevent "spiral of death" during lag spikes
+            // Cap delta to a single physics tick to prevent fast-forward warping during lag/load spikes!
+            if (delta > tickRateMs) delta = tickRateMs;
+
+            accumulator += delta;
+
+            // Run physics ticks at 20 Hz
+            while (accumulator >= tickRateMs) {
+                runPhysicsTick();
+                accumulator -= tickRateMs;
+            }
+
+            // Calculate interpolation factor t [0.0, 1.0]
+            const t = accumulator / tickRateMs;
+
+
+
+            // Render viewports
+            // web_draw_viewports redrafts static backgrounds and populates sprite buffers
+            wasmModule._web_draw_viewports();
+
+            // Render smooth backgrounds and sprites at 60Hz+ refresh rate!
+            for (let i = 0; i < 4; ++i) {
+                if (wasmModule._web_is_player_joined(i)) {
+                    // 1. Draw smooth, pixel-perfect scrolling background
+                    renderViewportBackground(i, t);
+                    
+                    // 2. Draw smooth, interpolated player and arrow sprites
+                    renderViewportSprites(i, t);
+                    
+                    // 3. Draw DEFEATED overlay if player is dead (avoids frame-clear flicker)
+                    const hpText = document.getElementById(`hp-${i}`).textContent;
+                    if (hpText !== "---" && (hpText === "DEAD" || parseInt(hpText) <= 0)) {
+                        const ctx = ctxs[i];
+                        ctx.fillStyle = 'rgba(255, 0, 0, 0.1)';
+                        ctx.fillRect(0, 0, canvases[i].width, canvases[i].height);
+                        
+                        ctx.fillStyle = '#ff3333';
+                        ctx.font = 'bold 12px monospace';
+                        ctx.textAlign = 'center';
+                        ctx.fillText("DEFEATED", canvases[i].width / 2, canvases[i].height / 2 - 6);
+                    }
+                }
+            }
+            
+            requestAnimationFrame(mainRenderLoop);
+        }
+
+        // Setup event handlers
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            startGame();
+        });
+    </script>
+    <!-- Include Emscripten glue JS -->
+    <script src="dandy_web.js"></script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+This is Dandy Dungeon written using CoffeeScript
+
+http://jashkenas.github.com/coffee-script/
+
+To build:
+
+  coffee -c dandy.coffee
+
+Remarks
+
+This is currently just a direct translation from the JavaScript
+version of the game. No attempt has been made (yet) to optimize for
+CoffeeScript's unique features.
